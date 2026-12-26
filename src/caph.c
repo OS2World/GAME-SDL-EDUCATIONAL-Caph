@@ -21,7 +21,12 @@
 #include <string.h>
 #include <math.h>
 
-#include <SDL2/SDL.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <math.h>
+#include <SDL3/SDL.h>
+#include "sdl3_window_compat.h"
 
 #include "caph.h"
 #include "draw.h"
@@ -151,8 +156,8 @@ caph_present(void)
 		r.h = (int) (screen->h * scale);
 		r.x = (dst->w - r.w) / 2;
 		r.y = (dst->h - r.h) / 2;
-		SDL_FillRect(dst, NULL, 0);
-		SDL_BlitScaled(screen, NULL, dst, &r);
+		SDL_FillSurfaceRect(dst, NULL, 0);
+		SDL_BlitSurfaceScaled(screen, NULL, dst, &r, SDL_SCALEMODE_NEAREST);
 	} else {
 		SDL_BlitSurface(screen, NULL, dst, NULL);
 	}
@@ -339,15 +344,14 @@ int main(int argc, char *argv[])
 	p_dist_lim1 = 8.0f;
 	p_dist_lim2 = 36.0f;
 
-	if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_TIMER) < 0 ) {
+	if (!SDL_Init(SDL_INIT_VIDEO)) {
 		fprintf(stderr, "%s:%i [PANIC] SDL_Init failed: %s \n",
 				__FILE__, __LINE__, SDL_GetError());
 		exit(EXIT_FAILURE);
 	}
 
 	{
-		Uint32 wflags = SDL_WINDOW_SHOWN;
-		if (fs) wflags |= SDL_WINDOW_FULLSCREEN_DESKTOP;
+		Uint64 wflags = 0;
 
 #ifdef _OPENGL
 		SDL_GL_SetAttribute(SDL_GL_BUFFER_SIZE, 24);
@@ -357,9 +361,7 @@ int main(int argc, char *argv[])
 		wflags |= SDL_WINDOW_OPENGL;
 #endif
 
-		window = SDL_CreateWindow("Caph",
-				SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED,
-				screen_w, screen_h, wflags);
+		window = CompatCreateWindow("Caph", screen_w, screen_h, fs, wflags);
 
 		if (window == NULL) {
 			fprintf(stderr, "%s:%i [PANIC] SDL_CreateWindow failed: %s \n",
@@ -369,17 +371,12 @@ int main(int argc, char *argv[])
 		}
 	}
 
-	SDL_ShowCursor(SDL_DISABLE);
+	SDL_HideCursor();
 
 	/* Virtual back buffer — game renders here at native resolution. */
 	{
 		SDL_Surface *wsurf = SDL_GetWindowSurface(window);
-		screen = SDL_CreateRGBSurface(0, screen_w, screen_h,
-				wsurf->format->BitsPerPixel,
-				wsurf->format->Rmask,
-				wsurf->format->Gmask,
-				wsurf->format->Bmask,
-				wsurf->format->Amask);
+		screen = SDL_CreateSurface(screen_w, screen_h, wsurf->format);
 		if (screen == NULL) {
 			fprintf(stderr, "%s:%i [PANIC] SDL_CreateRGBSurface failed: %s \n",
 					__FILE__, __LINE__, SDL_GetError());
@@ -433,58 +430,58 @@ int main(int argc, char *argv[])
 	do {
 		while (SDL_PollEvent(&event)) {
 			switch (event.type) {
-				case SDL_QUIT:
+				case SDL_EVENT_QUIT:
 					run = 0;
 					break;
 
-				case SDL_KEYDOWN:
+				case SDL_EVENT_KEY_DOWN:
 					/* Ctrl+X: quit immediately, any mode */
-					if (event.key.keysym.sym == SDLK_x &&
-					    (event.key.keysym.mod & KMOD_CTRL)) {
+					if (event.key.key == SDLK_X &&
+					    (event.key.mod & SDL_KMOD_CTRL)) {
 						run = 0;
 						break;
 					}
 					/* Alt+Enter: toggle fullscreen */
-					if (event.key.keysym.sym == SDLK_RETURN &&
-					    (event.key.keysym.mod & KMOD_ALT)) {
+					if (event.key.key == SDLK_RETURN &&
+					    (event.key.mod & SDL_KMOD_ALT)) {
 						fs ^= 1;
 						SDL_SetWindowFullscreen(window,
-							fs ? SDL_WINDOW_FULLSCREEN_DESKTOP : 0);
+							fs != 0);
 						caph_present();
 						break;
 					}
-					switch ((int) event.key.keysym.sym) {
-						case SDLK_q:
+					switch ((int) event.key.key) {
+						case SDLK_Q:
 							run = 0;
 							break;
 
-						case SDLK_a:
+						case SDLK_A:
 							p_flags &= ~CONCAVE_TYPE_MASK;
 							break;
 
-						case SDLK_c:
+						case SDLK_C:
 							if (!mode) break;
 							p_flags &= ~CONCAVE_TYPE_MASK;
 							p_flags |= CONCAVE_CONST;
 							break;
 
-						case SDLK_s:
+						case SDLK_S:
 							p_flags &= ~CONCAVE_TYPE_MASK;
 							p_flags |= CONCAVE_SOFT;
 							break;
 
-						case SDLK_b:
+						case SDLK_B:
 							p_flags &= ~CONCAVE_TYPE_MASK;
 							p_flags |= CONCAVE_BEND;
 							break;
 
-						case SDLK_x:
+						case SDLK_X:
 							if (!mode) break;
 							p_flags &= ~CONCAVE_TYPE_MASK;
 							p_flags |= CONCAVE_PHANTOM;
 							break;
 
-						case SDLK_f:
+						case SDLK_F:
 							if (!mode) break;
 							p_flags &= ~CONCAVE_TYPE_MASK;
 							p_flags |= CONCAVE_FLY;
@@ -515,27 +512,27 @@ int main(int argc, char *argv[])
 							p_flags ^= CONCAVE_FLAG_TARGET;
 							break;
 
-						case SDLK_d:
+						case SDLK_D:
 						case SDLK_ESCAPE:
 							phys_remove_back();
 							break;
 
-						case SDLK_t:
+						case SDLK_T:
 							t_run ^= 1;
 							break;
 
-						case SDLK_l:
+						case SDLK_L:
 							if (!mode) break;
 							p_flags ^= CONCAVE_FLAG_LOOP;
 							break;
 
-						case SDLK_p:
+						case SDLK_P:
 							mode ^= 1;
 							if (!mode) break;
 							phys_remove_unhold();
 							break;
 
-						case SDLK_r:
+						case SDLK_R:
 							p_flags = 0;
 							mode = 0;
 							play_cond_time = 0;
@@ -543,7 +540,7 @@ int main(int argc, char *argv[])
 							maps_load_this();
 							break;
 
-						case SDLK_n:
+						case SDLK_N:
 							p_flags = 0;
 							mode = 0;
 							play_cond_time = 0;
@@ -551,7 +548,7 @@ int main(int argc, char *argv[])
 							maps_load_next();
 							break;
 
-						case SDLK_m:
+						case SDLK_M:
 							p_flags = 0;
 							mode = 0;
 							play_cond_time = 0;
@@ -559,46 +556,46 @@ int main(int argc, char *argv[])
 							maps_load_prev();
 							break;
 
-						case SDLK_k:
+						case SDLK_K:
 							if (!mode) break;
 							maps_save();
 							break;
 
-						case SDLK_e:
+						case SDLK_E:
 							if (!mode) break;
 							phys_free_all();
 							map_w = screen_w;
 							map_h = screen_h;
 							break;
 
-						case SDLK_g:
+						case SDLK_G:
 							if (!mode) break;
 							p_flags &= ~(CONCAVE_PHANTOM | CONCAVE_FLY);
 							p_flags ^= CONCAVE_FLAG_BKGROUND;
 							break;
 
-						case SDLK_h:
+						case SDLK_H:
 							if (!mode) break;
 							p_flags ^= CONCAVE_FLAG_NOCROSS;
 							break;
 
-						case SDLK_u:
+						case SDLK_U:
 							rpen ^= 1;
 							break;
 					}
 					phys_flags_draw();
 					break;
 
-				case SDL_MOUSEBUTTONDOWN:
-				case SDL_MOUSEBUTTONUP:
+				case SDL_EVENT_MOUSE_BUTTON_DOWN:
+				case SDL_EVENT_MOUSE_BUTTON_UP:
 					if (event.button.button == SDL_BUTTON_LEFT) {
 						phys_paint_click((float) event.button.x,
 								(float) event.button.y,
-								event.type == SDL_MOUSEBUTTONDOWN);
+								event.type == SDL_EVENT_MOUSE_BUTTON_DOWN);
 					}
 					if (event.button.button == SDL_BUTTON_RIGHT) {
 						if (mode) {
-							if (event.type == SDL_MOUSEBUTTONDOWN) {
+							if (event.type == SDL_EVENT_MOUSE_BUTTON_DOWN) {
 								phys_pick((float) event.button.x,
 										(float) event.button.y);
 							}
@@ -606,7 +603,7 @@ int main(int argc, char *argv[])
 								phys_pick_detach();
 						}
 						else {
-							if (event.type != SDL_MOUSEBUTTONDOWN) break;
+							if (event.type != SDL_EVENT_MOUSE_BUTTON_DOWN) break;
 
 							if (p_flags & CONCAVE_SOFT) {
 								p_flags &= ~CONCAVE_TYPE_MASK;
@@ -623,7 +620,7 @@ int main(int argc, char *argv[])
 					phys_draw_paint_flush();
 					break;
 
-				case SDL_MOUSEMOTION:
+				case SDL_EVENT_MOUSE_MOTION:
 					mpos.x = (float) event.motion.x
 						* (float) map_w
 						/ (float) screen_w - 0.0f;
@@ -703,7 +700,7 @@ int main(int argc, char *argv[])
 			mpos_l.y = mpos.y;
 		}
 
-		if (SDL_LockSurface(screen) == 0) {
+		if (SDL_LockSurface(screen)) {
 
 			draw_clear();
 			draw_scale((float) screen_w / (float) map_w,
@@ -776,7 +773,7 @@ int main(int argc, char *argv[])
 	maps_list_free();
 	phys_close();
 
-	SDL_FreeSurface(screen);
+	SDL_DestroySurface(screen);
 	SDL_DestroyWindow(window);
 	SDL_Quit();
 }

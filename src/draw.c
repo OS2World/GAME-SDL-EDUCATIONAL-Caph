@@ -23,7 +23,11 @@
 
 #include <png.h>
 
-#include <SDL2/SDL.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <math.h>
+#include <SDL3/SDL.h>
 
 #ifdef _OPENGL
 # include <GL/gl.h>
@@ -384,11 +388,11 @@ void draw_load_bg(const char *img)
 	bgimg_id = id;
 #else
 	SDL_Surface *temp;
-	temp = SDL_CreateRGBSurfaceFrom(bgimg.raw, bgimg.width, bgimg.height,
-			24, bgimg.width * 3, 0, 0, 0, 0);
-	sbg = SDL_CreateRGBSurface(0, screen_w, screen_h, 24, 0, 0, 0, 0);
-	SDL_BlitScaled(temp, NULL, sbg, NULL);
-	SDL_FreeSurface(temp);
+	temp = SDL_CreateSurfaceFrom(bgimg.width, bgimg.height, SDL_PIXELFORMAT_BGR24,
+			bgimg.raw, bgimg.width * 3);
+	sbg = SDL_CreateSurface(screen_w, screen_h, SDL_PIXELFORMAT_BGR24);
+	SDL_BlitSurfaceScaled(temp, NULL, sbg, NULL, SDL_SCALEMODE_NEAREST);
+	SDL_DestroySurface(temp);
 	free(bgimg.raw);
 #endif
 }
@@ -431,9 +435,9 @@ void draw_load_bs(const char *img)
 	for (i = 0; i < (bsimg.width * bsimg.height); ++i, col += 4)
 		if (col[3] < 16) *(uint32_t*) col = 0;
 
-	sbs = SDL_CreateRGBSurfaceFrom(bsimg.raw, bsimg.width, bsimg.height,
-			32, bsimg.width * 4, 0, 0, 0, 0);
-	SDL_SetColorKey(sbs, SDL_TRUE, 0);
+	sbs = SDL_CreateSurfaceFrom(bsimg.width, bsimg.height, SDL_PIXELFORMAT_XRGB8888,
+			bsimg.raw, bsimg.width * 4);
+	SDL_SetSurfaceColorKey(sbs, true, 0);
 #endif
 }
 
