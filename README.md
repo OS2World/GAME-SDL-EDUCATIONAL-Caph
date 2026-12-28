@@ -1,5 +1,10 @@
 # Caph for ArcaOS / OS/2
 
+## 1.1r5 (SDL3)
+
+* **Ctrl+X** quits the game.
+* **Alt+Enter** switches between full screen and window.
+
 ## 1.1 Release 4 (SDL3)
 
 * This version uses SDL 3 instead of SDL 2. The DLLs it needs are in the release zip; the
